@@ -82,7 +82,8 @@ indisponíveis). Receita = valor dos produtos, sem frete.
 - **Crescimento de 138%**: de janeiro a agosto de 2018 a receita foi de R$ 7,34 mi,
   contra R$ 3,08 mi no mesmo período de 2017.
 - **Black Friday**: novembro de 2017 foi o melhor mês da base (R$ 1,00 mi e 7.421
-  pedidos), 52% acima de outubro.
+  pedidos), 52% acima de outubro. Só o dia 24/11/2017 teve 1.166 pedidos, o maior dia
+  do período.
 
 ![Tendência mensal](docs/img/02_tendencia_mensal.png)
 
