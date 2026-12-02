@@ -6,6 +6,7 @@ powerbi/prints/.
 
 Uso:  python graficos/gerar_graficos.py   (depois de rodar o pipeline de ETL)
 """
+import logging
 from pathlib import Path
 
 import matplotlib
@@ -14,6 +15,9 @@ import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker as mtick  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.patches import FancyBboxPatch  # noqa: E402
+
+# Sem "Segoe UI" (fonte do Windows) o matplotlib usa Lato ou DejaVu Sans sem avisar.
+logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
 
 RAIZ = Path(__file__).resolve().parents[1]
 DADOS = RAIZ / "data" / "processed"
