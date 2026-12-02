@@ -1,0 +1,178 @@
+// =============================================================================
+// Medidas DAX – Painel de Vendas E-commerce (Olist)
+// Crie uma tabela vazia chamada "Medidas" (Inserir > Inserir dados > OK) e
+// adicione cada medida abaixo nela (Nova medida). Pastas sugeridas entre [].
+// Pré-requisito: dim_calendario marcada como Tabela de Datas (coluna "data").
+// =============================================================================
+
+// ------------------------------------------------------------- [01 Base]
+Receita =
+CALCULATE (
+    SUM ( fato_vendas[valor_produto] ),
+    fato_vendas[venda_valida] = 1
+)
+// Formato: Moeda R$ com 2 casas
+
+Frete =
+CALCULATE ( SUM ( fato_vendas[valor_frete] ), fato_vendas[venda_valida] = 1 )
+
+Receita com Frete = [Receita] + [Frete]
+
+Pedidos =
+CALCULATE ( DISTINCTCOUNT ( fato_vendas[id_pedido] ), fato_vendas[venda_valida] = 1 )
+
+Itens Vendidos =
+CALCULATE ( COUNTROWS ( fato_vendas ), fato_vendas[venda_valida] = 1 )
+
+Clientes =
+CALCULATE ( DISTINCTCOUNT ( fato_vendas[sk_cliente] ), fato_vendas[venda_valida] = 1 )
+
+Pedidos Cancelados =
+CALCULATE ( DISTINCTCOUNT ( fato_vendas[id_pedido] ), fato_vendas[venda_valida] = 0 )
+
+% Cancelamento =
+DIVIDE ( [Pedidos Cancelados], [Pedidos] + [Pedidos Cancelados] )
+
+// ------------------------------------------------------------- [02 Ticket e mix]
+Ticket Médio = DIVIDE ( [Receita], [Pedidos] )
+
+Itens por Pedido = DIVIDE ( [Itens Vendidos], [Pedidos] )
+
+% Frete sobre Receita = DIVIDE ( [Frete], [Receita] )
+
+// Participação no total do que está filtrado (ex.: % de cada categoria)
+% Participação =
+DIVIDE ( [Receita], CALCULATE ( [Receita], ALLSELECTED ( dim_produto[categoria] ) ) )
+
+// Participação no total geral, ignorando qualquer filtro
+% do Total Geral =
+DIVIDE ( [Receita], CALCULATE ( [Receita], REMOVEFILTERS () ) )
+
+// ------------------------------------------------------------- [03 Inteligência de tempo]
+Receita Ano Anterior =
+CALCULATE ( [Receita], SAMEPERIODLASTYEAR ( dim_calendario[data] ) )
+
+Receita YoY % =
+VAR Atual = [Receita]
+VAR Anterior = [Receita Ano Anterior]
+RETURN
+    IF ( NOT ISBLANK ( Anterior ), DIVIDE ( Atual - Anterior, Anterior ) )
+
+Receita Mês Anterior =
+CALCULATE ( [Receita], DATEADD ( dim_calendario[data], -1, MONTH ) )
+
+Receita MoM % =
+VAR Anterior = [Receita Mês Anterior]
+RETURN
+    IF ( NOT ISBLANK ( Anterior ), DIVIDE ( [Receita] - Anterior, Anterior ) )
+
+Receita YTD = TOTALYTD ( [Receita], dim_calendario[data] )
+
+Receita YTD Ano Anterior =
+CALCULATE ( [Receita YTD], SAMEPERIODLASTYEAR ( dim_calendario[data] ) )
+
+// Total acumulado (running total) desde o início da base
+Receita Acumulada =
+VAR DataAtual = MAX ( dim_calendario[data] )
+RETURN
+    CALCULATE (
+        [Receita],
+        FILTER ( ALL ( dim_calendario[data] ), dim_calendario[data] <= DataAtual )
+    )
+
+// Média móvel dos últimos 3 meses (suaviza picos como a Black Friday)
+Receita Média Móvel 3M =
+CALCULATE (
+    AVERAGEX ( VALUES ( dim_calendario[ano_mes] ), [Receita] ),
+    DATESINPERIOD ( dim_calendario[data], MAX ( dim_calendario[data] ), -3, MONTH )
+)
+
+// Texto para cartões: "▲ 12,3% vs ano anterior"
+Variação YoY (texto) =
+VAR v = [Receita YoY %]
+RETURN
+    IF (
+        ISBLANK ( v ),
+        "sem base no ano anterior",
+        IF ( v >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( v ), "0,0%" ) & " vs ano anterior"
+    )
+
+// Cor condicional (Formatação condicional > Valor do campo)
+Cor Variação = IF ( [Receita YoY %] >= 0, "#118DFF", "#E66C37" )
+
+// ------------------------------------------------------------- [04 Ranking e Top N]
+Ranking Categoria =
+IF (
+    ISINSCOPE ( dim_produto[categoria] ),
+    RANKX ( ALLSELECTED ( dim_produto[categoria] ), [Receita], , DESC, DENSE )
+)
+
+Ranking Vendedor =
+IF (
+    ISINSCOPE ( dim_vendedor[id_vendedor] ),
+    RANKX ( ALLSELECTED ( dim_vendedor[id_vendedor] ), [Receita], , DESC, DENSE )
+)
+
+// Usa um parâmetro "Top N" (Modelagem > Novo parâmetro > Intervalo numérico,
+// nome "Top N", de 5 a 20, incremento 1), que cria a tabela 'Top N' com a coluna [Top N].
+Receita Top N Categorias =
+VAR N = SELECTEDVALUE ( 'Top N'[Top N], 10 )
+RETURN
+    IF ( [Ranking Categoria] <= N, [Receita] )
+
+// Quanto as N maiores categorias representam do total
+% Receita Top N =
+VAR N = SELECTEDVALUE ( 'Top N'[Top N], 10 )
+VAR TopCategorias =
+    TOPN ( N, ALLSELECTED ( dim_produto[categoria] ), [Receita], DESC )
+RETURN
+    DIVIDE (
+        CALCULATE ( [Receita], TopCategorias ),
+        CALCULATE ( [Receita], ALLSELECTED ( dim_produto[categoria] ) )
+    )
+
+// ------------------------------------------------------------- [05 Operação e satisfação]
+// As colunas abaixo são do pedido e se repetem em cada item; por isso as médias
+// são calculadas no nível do pedido (SUMMARIZE por id_pedido).
+Nota Média =
+AVERAGEX (
+    CALCULATETABLE (
+        SUMMARIZE ( fato_vendas, fato_vendas[id_pedido], fato_vendas[nota_avaliacao] ),
+        fato_vendas[venda_valida] = 1,
+        NOT ISBLANK ( fato_vendas[nota_avaliacao] )
+    ),
+    fato_vendas[nota_avaliacao]
+)
+
+Dias Médios de Entrega =
+AVERAGEX (
+    CALCULATETABLE (
+        SUMMARIZE ( fato_vendas, fato_vendas[id_pedido], fato_vendas[dias_entrega] ),
+        fato_vendas[venda_valida] = 1,
+        NOT ISBLANK ( fato_vendas[dias_entrega] )
+    ),
+    fato_vendas[dias_entrega]
+)
+
+Pedidos Entregues =
+CALCULATE (
+    DISTINCTCOUNT ( fato_vendas[id_pedido] ),
+    fato_vendas[venda_valida] = 1,
+    NOT ISBLANK ( fato_vendas[entregue_no_prazo] )
+)
+
+% Entregas no Prazo =
+DIVIDE (
+    CALCULATE ( [Pedidos Entregues], fato_vendas[entregue_no_prazo] = 1 ),
+    [Pedidos Entregues]
+)
+
+// ------------------------------------------------------------- [06 Clientes]
+Clientes Recorrentes =
+COUNTROWS (
+    FILTER ( VALUES ( fato_vendas[sk_cliente] ), CALCULATE ( [Pedidos] ) > 1 )
+)
+
+% Clientes Recorrentes = DIVIDE ( [Clientes Recorrentes], [Clientes] )
+
+Receita por Cliente = DIVIDE ( [Receita], [Clientes] )
