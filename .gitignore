@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Dados brutos (baixados pelo pipeline) e saídas grandes ou regeneráveis
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*.csv
+data/processed/*.sqlite
+
+# Power BI (arquivos temporários)
+*.pbix.bak
+~$*
+
+# Sistema
+.DS_Store
+Thumbs.db
+.env
